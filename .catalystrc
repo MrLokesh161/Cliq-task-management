@@ -1,0 +1,36 @@
+{
+  "defaults": {
+    "project": 1,
+    "env": 1
+  },
+  "actives": {
+    "project": 1,
+    "env": 1
+  },
+  "projects": [
+    {
+      "idx": 1,
+      "id": "50359000000012089",
+      "name": "learing",
+      "domain": {
+        "id": "10111610972",
+        "name": "learing-907041454.development"
+      },
+      "timezone": "Asia/Kolkata",
+      "env": [
+        {
+          "idx": 1,
+          "id": "907041454",
+          "name": "Development",
+          "type": 3
+        },
+        {
+          "idx": 2,
+          "id": "10111616140",
+          "name": "Production",
+          "type": 1
+        }
+      ]
+    }
+  ]
+}
