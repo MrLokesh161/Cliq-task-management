@@ -4,6 +4,7 @@ import {
   uploadAudio,
   transcribeAudioMiddleware,
 } from "../middleware/audioUpload.middleware.js";
+import { processVoice } from "../controller/voiceController.js";
 
 const router = express.Router();
 
@@ -36,15 +37,43 @@ const transcriber = getTranscriberService(
 
 /**
  * POST /api/transcribe
- * Upload audio file and get transcription
+ * Complete voice agent workflow:
+ * 1. Upload audio file
+ * 2. Transcribe speech to text
+ * 3. Detect intent (create todo, show todos, etc.)
+ * 4. Execute the appropriate action
+ *
+ * Headers required: userId
  */
 router.post(
   "/transcribe",
+  // Debug middleware
+  (req, res, next) => {
+    console.log("🎯 TRANSCRIBE POST request received");
+    console.log("📁 Content-Type:", req.headers["content-type"]);
+    console.log(
+      "👤 UserId header:",
+      req.headers["userid"] || req.headers["userId"]
+    );
+    console.log("📊 Body keys:", Object.keys(req.body || {}));
+    next();
+  },
+  acceptAnyFile, // accept any file field and normalize to req.file
+  transcribeAudioMiddleware, // Custom middleware - logs file info and validates
+  processVoice // Complete voice processing workflow
+);
+
+/**
+ * POST /api/transcribe-only
+ * Just transcribe audio without intent processing
+ */
+router.post(
+  "/transcribe-only",
   acceptAnyFile, // accept any file field and normalize to req.file
   transcribeAudioMiddleware, // Custom middleware - logs file info
   async (req, res) => {
     try {
-      console.log("🎤 Starting transcription...");
+      console.log("🎤 Starting transcription only...");
 
       // Transcribe the uploaded audio file
       const transcription = await transcriber.transcribe(req.audioFile.path);

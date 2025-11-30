@@ -4,13 +4,81 @@ import axios from "axios";
 import { v4 as uuidv4 } from "uuid";
 import catalystSDK from "zcatalyst-sdk-node";
 import dotenv from "dotenv";
+import cors from "cors";
+import connectDB from "./Db/db.js";
 
 dotenv.config();
 
+// Initialize database connection
+connectDB().catch(console.error);
+
 const app = express();
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Enhanced CORS configuration with better debugging
+app.use((req, res, next) => {
+  const origin = req.headers.origin || "no origin";
+  console.log(
+    `🌐 CORS handling: ${req.method} ${req.url} from origin: ${origin}`
+  );
+  console.log(`📋 Request headers:`, Object.keys(req.headers).join(", "));
+
+  // Set CORS headers for all requests
+  res.header("Access-Control-Allow-Origin", "*");
+  res.header(
+    "Access-Control-Allow-Methods",
+    "GET, POST, PUT, DELETE, OPTIONS, PATCH"
+  );
+  res.header(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, userId, userid, X-Requested-With, Accept, Origin, Cache-Control, Pragma"
+  );
+  res.header("Access-Control-Max-Age", "86400");
+  res.header("Access-Control-Expose-Headers", "*");
+
+  // Handle preflight OPTIONS requests
+  if (req.method === "OPTIONS") {
+    console.log("✅ Handling OPTIONS preflight request - sending 200");
+    console.log("📤 Response headers set for preflight");
+    res.status(200).send("OK");
+    return;
+  }
+
+  console.log(`➡️  Proceeding to ${req.method} ${req.url}`);
+  next();
+});
+
+app.use(express.json({ limit: "10mb" }));
+app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+
+// Request logging middleware for debugging
+app.use((req, res, next) => {
+  const timestamp = new Date().toISOString();
+  console.log(`\n📝 ${timestamp} - ${req.method} ${req.path}`);
+  console.log("🔗 Origin:", req.headers.origin || "none");
+  console.log(
+    "📋 Headers:",
+    Object.keys(req.headers)
+      .filter(
+        (h) =>
+          h.includes("content") || h.includes("origin") || h.includes("user")
+      )
+      .map((h) => `${h}: ${req.headers[h]}`)
+      .join(", ")
+  );
+
+  if (req.body && Object.keys(req.body).length > 0) {
+    console.log("📦 Body keys:", Object.keys(req.body));
+  }
+
+  // Log response when it finishes
+  const originalSend = res.send;
+  res.send = function (body) {
+    console.log(`📤 Response ${res.statusCode} for ${req.method} ${req.path}`);
+    return originalSend.call(this, body);
+  };
+
+  next();
+});
 
 // session for OAuth state + cliq_user_id
 app.use(
@@ -32,7 +100,6 @@ const {
   SCOPE,
   FRONTEND_VOICE_URL, // e.g. https://frontend.example.com/voice
 } = process.env;
-
 
 app.get("/start", async (req, res) => {
   try {
@@ -65,7 +132,6 @@ app.get("/start", async (req, res) => {
   }
 });
 
-
 app.get("/auth/login", (req, res) => {
   const state = uuidv4();
   req.session.oauth_state = state;
@@ -85,7 +151,6 @@ app.get("/auth/login", (req, res) => {
 
   return res.redirect(url.toString());
 });
-
 
 app.get("/auth/callback", async (req, res) => {
   try {
@@ -158,11 +223,83 @@ app.get("/auth/callback", async (req, res) => {
   }
 });
 
+// Import routes
+const { default: transcribeRouter } = await import("./routes/voiceroutes.js");
+const { default: todoRouter } = await import("./routes/todoRoutes.js");
 
-const { default: transcribeRouter } = await import("./routes/endpoint.js");
+// Use routes
 app.use("/api", transcribeRouter);
+app.use("/api/todos", todoRouter);
 
 // health check
 app.get("/health", (req, res) => res.send({ status: "ok" }));
+
+// CORS test endpoint
+app.get("/api/test-cors", (req, res) => {
+  res.json({
+    message: "CORS is working!",
+    timestamp: new Date().toISOString(),
+    headers: req.headers,
+  });
+});
+
+// Specific test for the transcribe endpoint method
+app.get("/api/transcribe-test", (req, res) => {
+  res.json({
+    message: "Transcribe endpoint is accessible via GET",
+    note: "Use POST with audio file for actual transcription",
+    requiredHeaders: ["userId"],
+    supportedMethods: ["POST", "OPTIONS"],
+  });
+});
+
+// API documentation endpoint
+app.get("/api/docs", (req, res) => {
+  res.json({
+    message: "Voice Agent API Documentation",
+    endpoints: {
+      "POST /api/transcribe": {
+        description:
+          "Complete voice agent workflow - upload audio, transcribe, detect intent, execute action",
+        headers: { userId: "required - user identifier" },
+        body: "multipart/form-data with audio file",
+        supportedFormats: ["wav", "mp3", "ogg", "webm", "m4a", "aac"],
+        responses: {
+          success: "Action executed based on voice command",
+          error: "Error details with message",
+        },
+      },
+      "POST /api/transcribe-only": {
+        description: "Just transcribe audio to text without processing",
+        body: "multipart/form-data with audio file",
+        responses: {
+          success: "Transcription text only",
+        },
+      },
+      "POST /api/todos/create": {
+        description: "Create a new todo item",
+        body: { userId: "string", text: "string" },
+      },
+      "GET /api/todos/list/:userId": {
+        description: "Get all todos for a user",
+      },
+      "POST /api/todos/complete": {
+        description: "Complete and remove a todo item",
+        body: { userId: "string", text: "string" },
+      },
+    },
+    voiceCommands: [
+      "Create todo [task description]",
+      "Add task [task description]",
+      "Show my todos",
+      "List my tasks",
+      "Completed [task description]",
+      "Done with [task description]",
+      "Finished [task description]",
+      "What can you do?",
+      "Help",
+    ],
+  });
+});
 
 export default app;
